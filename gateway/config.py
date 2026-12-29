@@ -13,6 +13,8 @@ class Settings:
     harness_image: str = os.getenv("HARNESS_IMAGE", "codex-harness:latest")
     sandbox_network: str = os.getenv("SANDBOX_NETWORK", "codex-sandbox-net")
     openai_proxy_url: str = os.getenv("OPENAI_PROXY_URL", "http://openai-proxy:8000/v1")
+    llm_model: str = os.getenv("LLM_MODEL", "").strip()
+    llm_wire_api: str = os.getenv("LLM_WIRE_API", "responses").strip() or "responses"
     max_containers: int = int(os.getenv("MAX_CONTAINERS", "10"))
     task_ttl_sec: int = int(os.getenv("TASK_TTL_SEC", "600"))
     container_mem_bytes: int = int(os.getenv("CONTAINER_MEM_BYTES", str(2 * 1024 * 1024 * 1024)))

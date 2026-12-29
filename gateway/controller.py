@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import os
 import re
 import secrets
@@ -37,6 +38,7 @@ return 1
 @dataclass
 class SandboxLease:
     token: str
+    ws_token: str
     emp_id: str
     container_id: str
     ws_url: str
@@ -67,6 +69,8 @@ class SandboxController:
     async def acquire(self, emp_id: str) -> SandboxLease:
         host_dir, user_spec = self._resolve_emp_dir(emp_id)
         token = secrets.token_urlsafe(24)
+        ws_token = secrets.token_urlsafe(32)
+        ws_token_sha256 = hashlib.sha256(ws_token.encode("utf-8")).hexdigest()
 
         res = await self.rds.eval(
             ACQUIRE_LUA,
@@ -84,8 +88,22 @@ class SandboxController:
 
         container = None
         try:
+            cmd = [
+                "--listen",
+                "ws://0.0.0.0:4500",
+                "--ws-auth",
+                "capability-token",
+                "--ws-token-sha256",
+                ws_token_sha256,
+                "-c",
+                f'model_providers.openai_proxy.wire_api="{settings.llm_wire_api}"',
+            ]
+            if settings.llm_model:
+                cmd.extend(["-c", f'model="{settings.llm_model}"'])
+
             config: dict = {
                 "Image": settings.harness_image,
+                "Cmd": cmd,
                 "Env": [
                     f"OPENAI_API_KEY={token}",
                     f"OPENAI_BASE_URL={settings.openai_proxy_url}",
@@ -123,6 +141,7 @@ class SandboxController:
 
             return SandboxLease(
                 token=token,
+                ws_token=ws_token,
                 emp_id=emp_id,
                 container_id=container.id,
                 ws_url=f"ws://{ip}:4500",

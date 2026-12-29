@@ -34,3 +34,19 @@ curl -N -X POST http://localhost:8000/v1/tasks \
 ```bash
 curl http://localhost:8000/v1/pool/status
 ```
+
+## 切換公司 LiteLLM（免重 build `codex-harness`）
+
+修改 `.env` 後執行 `docker compose up -d` 即可切換：
+
+```env
+LLM_UPSTREAM_BASE_URL=http://litellm.company.internal:4000/v1
+LLM_API_KEY=sk-your-litellm-virtual-key
+LLM_MODEL=gpt-4.1
+# 若公司 LiteLLM 不支援 /v1/responses，改成 chat
+LLM_WIRE_API=responses
+# 自簽 HTTPS 憑證設 false
+LLM_UPSTREAM_VERIFY_SSL=false
+```
+
+也可在單次呼叫 `POST /v1/tasks` 時傳入 `"model": "xxx"` 動態指定模型。

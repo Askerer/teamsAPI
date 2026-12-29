@@ -44,6 +44,7 @@ app = FastAPI(title="Codex Sandbox Gateway", lifespan=lifespan)
 class TaskRequest(BaseModel):
     emp_id: str = Field(..., description="員工工號，對應 NFS 資料夾名稱")
     taskprompt: str = Field(..., min_length=1, description="要交給 Codex 執行的任務 prompt")
+    model: str | None = Field(default=None, description="選填：覆寫本次任務使用的模型名稱（如 LiteLLM model alias）")
 
 
 @app.get("/health")
@@ -75,7 +76,9 @@ async def run_task(req: TaskRequest):
         try:
             async for chunk in stream_codex_task(
                 lease.ws_url,
+                lease.ws_token,
                 req.taskprompt,
+                model=req.model,
                 timeout_sec=settings.task_ttl_sec,
             ):
                 yield chunk

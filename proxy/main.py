@@ -7,13 +7,20 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from starlette.background import BackgroundTask
 
-REAL_KEY = os.environ["REAL_OPENAI_API_KEY"]
+REAL_KEY = (os.getenv("LLM_API_KEY") or os.getenv("REAL_OPENAI_API_KEY") or "").strip()
+if not REAL_KEY:
+    raise RuntimeError("Either LLM_API_KEY or REAL_OPENAI_API_KEY must be set")
+
+_raw_base = os.getenv("LLM_UPSTREAM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+UPSTREAM_V1_BASE = _raw_base if _raw_base.endswith("/v1") else f"{_raw_base}/v1"
+VERIFY_SSL = os.getenv("LLM_UPSTREAM_VERIFY_SSL", "true").lower() in ("1", "true", "yes")
 MAX_REQS = int(os.getenv("MAX_REQUESTS_PER_TASK", "60"))
 REDIS_URL = os.environ["REDIS_URL"]
 
 rds = aioredis.from_url(REDIS_URL, decode_responses=True)
 http_client = httpx.AsyncClient(
-    base_url="https://api.openai.com",
+    base_url=UPSTREAM_V1_BASE,
+    verify=VERIFY_SSL,
     timeout=httpx.Timeout(connect=15.0, read=300.0, write=60.0, pool=15.0),
 )
 
@@ -25,12 +32,12 @@ async def lifespan(_: FastAPI):
     await rds.aclose()
 
 
-app = FastAPI(title="OpenAI Egress Proxy", lifespan=lifespan)
+app = FastAPI(title="LLM Egress Proxy (OpenAI / LiteLLM)", lifespan=lifespan)
 
 
 @app.get("/health")
 async def health():
-    return {"status": "ok"}
+    return {"status": "ok", "upstream": UPSTREAM_V1_BASE}
 
 
 @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "DELETE"])
@@ -56,9 +63,10 @@ async def proxy(path: str, request: Request):
     }
     headers["Authorization"] = f"Bearer {REAL_KEY}"
 
+    rel_path = path.removeprefix("v1/").lstrip("/")
     req = http_client.build_request(
         method=request.method,
-        url=f"/{path}",
+        url=f"/{rel_path}",
         params=request.query_params,
         headers=headers,
         content=await request.body(),

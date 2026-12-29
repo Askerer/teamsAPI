@@ -7,11 +7,17 @@ import websockets
 
 async def stream_codex_task(
     ws_url: str,
+    ws_token: str,
     taskprompt: str,
+    model: str | None = None,
     timeout_sec: int = 600,
 ) -> AsyncGenerator[str, None]:
     async with asyncio.timeout(timeout_sec):
-        async with websockets.connect(ws_url, max_size=16 * 1024 * 1024) as ws:
+        async with websockets.connect(
+            ws_url,
+            additional_headers={"Authorization": f"Bearer {ws_token}"},
+            max_size=16 * 1024 * 1024,
+        ) as ws:
             # 1. JSON-RPC initialize handshake
             await ws.send(
                 json.dumps(
@@ -34,17 +40,20 @@ async def stream_codex_task(
             await ws.send(json.dumps({"jsonrpc": "2.0", "method": "initialized"}))
 
             # 2. Start thread in mounted NFS /workspace
+            thread_params: dict = {
+                "cwd": "/workspace",
+                "approvalPolicy": "never",
+                "sandbox": "danger-full-access",
+            }
+            if model:
+                thread_params["model"] = model
             await ws.send(
                 json.dumps(
                     {
                         "jsonrpc": "2.0",
                         "id": 2,
                         "method": "thread/start",
-                        "params": {
-                            "cwd": "/workspace",
-                            "approvalPolicy": "never",
-                            "sandbox": "danger-full-access",
-                        },
+                        "params": thread_params,
                     }
                 )
             )

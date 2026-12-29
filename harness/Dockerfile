@@ -24,4 +24,4 @@ USER node
 WORKDIR /workspace
 EXPOSE 4500
 
-ENTRYPOINT ["codex", "app-server", "--listen", "ws://0.0.0.0:4500"]
+ENTRYPOINT ["codex", "app-server"]
