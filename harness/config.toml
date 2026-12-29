@@ -1,0 +1,6 @@
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+
+# 必設：否則 Codex 不會載入 NFS 內 /workspace/.codex/config.toml 的 MCP 設定與 AGENTS.md
+[projects."/workspace"]
+trust_level = "trusted"

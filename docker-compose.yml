@@ -1,0 +1,57 @@
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    networks:
+      - control-net
+
+  openai-proxy:
+    build: ./proxy
+    restart: unless-stopped
+    environment:
+      - REAL_OPENAI_API_KEY=${OPENAI_API_KEY:?OPENAI_API_KEY is required}
+      - REDIS_URL=redis://redis:6379/0
+      - MAX_REQUESTS_PER_TASK=${MAX_REQUESTS_PER_TASK:-60}
+    networks:
+      - control-net
+      - sandbox-net
+    depends_on:
+      - redis
+
+  gateway:
+    build: ./gateway
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${NFS_HOST_BASE:-/mnt/nfs/users}:/nfs:ro
+    environment:
+      - REDIS_URL=redis://redis:6379/0
+      - NFS_HOST_BASE=${NFS_HOST_BASE:-/mnt/nfs/users}
+      - NFS_CONTAINER_BASE=/nfs
+      - HARNESS_IMAGE=${HARNESS_IMAGE:-codex-harness:latest}
+      - SANDBOX_NETWORK=codex-sandbox-net
+      - OPENAI_PROXY_URL=http://openai-proxy:8000/v1
+      - MAX_CONTAINERS=${MAX_CONTAINERS:-10}
+      - TASK_TTL_SEC=${TASK_TTL_SEC:-600}
+      - CONTAINER_MEM_BYTES=${CONTAINER_MEM_BYTES:-2147483648}
+      - CONTAINER_NANO_CPUS=${CONTAINER_NANO_CPUS:-1000000000}
+      - CONTAINER_PIDS_LIMIT=${CONTAINER_PIDS_LIMIT:-128}
+      - MATCH_NFS_UID=${MATCH_NFS_UID:-true}
+    networks:
+      - control-net
+      - sandbox-net
+    depends_on:
+      - redis
+      - openai-proxy
+
+networks:
+  control-net:
+    name: codex-control-net
+    driver: bridge
+  sandbox-net:
+    name: codex-sandbox-net
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
